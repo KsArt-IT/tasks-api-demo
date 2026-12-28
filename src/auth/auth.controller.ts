@@ -2,6 +2,7 @@
 import { Body, Controller, Get, HttpCode, Post, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ThrottlerGuard } from '@nestjs/throttler';
+import { LettersService } from '../letters/letters.service.js';
 import { CredentialsDto } from './credentials.dto.js';
 import { type Actor, CurrentUser, Public, Roles } from './decorators.js';
 import { UsersService } from './users.service.js';
@@ -11,13 +12,16 @@ export class AuthController {
   constructor(
     private readonly users: UsersService,
     private readonly jwt: JwtService,
+    private readonly letters: LettersService,
   ) {}
 
   @Public()
   @UseGuards(ThrottlerGuard)
   @Post('auth/register')
-  register(@Body() data: CredentialsDto) {
-    return this.users.create(data.email, data.password);
+  async register(@Body() data: CredentialsDto) {
+    const user = await this.users.create(data.email, data.password);
+    await this.letters.welcome(user.id);
+    return user;
   }
 
   @Public()

@@ -5,6 +5,8 @@ services:
     init: true
     environment: &app
       DATABASE_URL: postgresql://app:${DB_PASSWORD}@db:5432/tasks
+      REDIS_URL: redis://redis:6379
+      MAIL_URL: http://mail:8025
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
     ports:
       - '127.0.0.1:${PORT:-3000}:3000'
@@ -17,6 +19,16 @@ services:
       timeout: 3s
       start_period: 20s
       start_interval: 1s
+    stop_grace_period: 20s
+
+  worker:
+    build: .
+    init: true
+    command: node dist/worker.js
+    environment: *app
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     stop_grace_period: 20s
 
   migrate:
@@ -43,5 +55,19 @@ services:
       timeout: 3s
       retries: 15
 
+  redis:
+    image: redis:8.8-alpine
+    command: redis-server --maxmemory-policy noeviction --appendonly yes
+    ports:
+      - '127.0.0.1:6379:6379'
+    volumes:
+      - redis-data:/data
+
+  mail:
+    image: axllent/mailpit:v1.35
+    ports:
+      - '127.0.0.1:8025:8025'
+
 volumes:
   db-data:
+  redis-data:

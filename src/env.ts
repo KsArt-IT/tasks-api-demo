@@ -4,6 +4,8 @@ import { z } from 'zod';
 const Env = z.object({
   PORT: z.coerce.number().int().default(3000),
   DATABASE_URL: z.url(),
+  REDIS_URL: z.url(),
+  MAIL_URL: z.url(),
   JWT_SECRET: z.string().min(32),
 });
 
