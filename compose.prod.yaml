@@ -1,0 +1,71 @@
+# compose.prod.yaml
+name: tasks-api-prod
+
+x-app: &app
+  image: ghcr.io/ksart-it/tasks-api-demo:${IMAGE_TAG:?set IMAGE_TAG}
+  init: true
+  restart: unless-stopped
+  stop_grace_period: 20s
+  environment:
+    DATABASE_URL: postgresql://app:${DB_PASSWORD:?set DB_PASSWORD}@db:5432/tasks
+    REDIS_URL: redis://redis:6379
+    MAIL_URL: ${MAIL_URL:?set MAIL_URL}
+    JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  api:
+    <<: *app
+    ports:
+      - '127.0.0.1:${PORT:-3000}:3000'
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:3000/health/ready').then((r) => process.exit(r.ok ? 0 : 1))"]
+      interval: 5s
+      timeout: 3s
+      start_period: 20s
+      start_interval: 1s
+
+  worker:
+    <<: *app
+    command: node dist/worker.js
+
+  migrate:
+    <<: *app
+    command: npx prisma migrate deploy
+    restart: 'no'
+    profiles: [migrate]
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: tasks
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U app -d tasks']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  redis:
+    image: redis:8.8-alpine
+    restart: unless-stopped
+    command: redis-server --maxmemory-policy noeviction --appendonly yes
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  db-data:
+  redis-data:
